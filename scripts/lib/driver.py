@@ -491,6 +491,33 @@ _REGION_UNSUPPORTED_RE = re.compile(
 )
 
 
+_EXTEND_MEDIA_TIMEOUT_JS = r"""(function(){
+    var origST = window.setTimeout;
+    window.setTimeout = function(fn, delay){
+        var d = Number(delay);
+        if (isFinite(d) && d >= 55000 && d <= 130000) {
+            arguments[1] = Math.min(360000, d * 4);
+        }
+        return origST.apply(this, arguments);
+    };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        var origAT = AbortSignal.timeout.bind(AbortSignal);
+        AbortSignal.timeout = function(ms){
+            var d = Number(ms);
+            if (isFinite(d) && d >= 55000 && d <= 130000) {
+                return origAT(Math.min(360000, d * 4));
+            }
+            return origAT(ms);
+        };
+    }
+})();"""
+
+_VIEWER_ERROR_RE = re.compile(
+    r"影音内容无法显示|无法显示|无法加载|Unable to display|Media unavailable|Failed to load",
+    re.I,
+)
+
+
 def _clean_text(text: str, limit: int = 240) -> str:
     return re.sub(r"\s+", " ", text or "").strip()[:limit]
 
@@ -758,6 +785,11 @@ class ProfileBrowserSession:
             self.page.send("Network.enable")
             self.page.send("Page.enable")
             self.page.send("Runtime.enable")
+            try:
+                # 放宽 Muse 前端对加密 WS 大视频（15–30s / 20–40MB）写死的 60s 拉取超时，防止跨境网络中途报「影音内容无法显示」
+                self.page.send("Page.addScriptToEvaluateOnNewDocument", {"source": _EXTEND_MEDIA_TIMEOUT_JS})
+            except Exception:
+                pass
             try:
                 self.browser_cdp.send(
                     "Browser.setDownloadBehavior",
@@ -1441,7 +1473,7 @@ class _PageMediaRunner:
                     return
                 time.sleep(0.15)
 
-    def _open_video_viewer(self, poster_src: str, timeout: float = 120.0) -> Optional[Dict[str, Any]]:
+    def _open_video_viewer(self, poster_src: str, timeout: float = 240.0) -> Optional[Dict[str, Any]]:
         try:
             stale_raw = self.page.js(
                 "JSON.stringify(Array.from(document.querySelectorAll('[role=dialog] video,[aria-modal=true] video'))"
@@ -1474,6 +1506,22 @@ class _PageMediaRunner:
             except Exception:
                 cur = None
             if not cur:
+                # 若查看器已明确报错（如「影音内容无法显示」），立即退出重试，不白等剩余超时
+                if (now_m - t0) >= 3.0:
+                    try:
+                        dlg_txt = str(
+                            self.page.js(
+                                "(function(){var d=document.querySelector('[role=dialog],[aria-modal=true]');"
+                                "return d ? (d.innerText||'').slice(0,240) : '';})()"
+                            )
+                            or ""
+                        )
+                        if dlg_txt and _VIEWER_ERROR_RE.search(dlg_txt):
+                            self.log(f"视频查看器出现加载错误（{_clean_text(dlg_txt, 80)}），关闭后重试...")
+                            self._close_viewer()
+                            return None
+                    except Exception:
+                        pass
                 continue
             if best and cur["src"] == best["src"]:
                 stable += 1
@@ -1636,7 +1684,7 @@ class _PageMediaRunner:
                 ):
                     viewer_retry_at = time.monotonic() + 20.0
                     self.log("检测到视频封面附件，正在打开查看器提取真实视频源...")
-                    viewer_budget = max(30.0, min(150.0, deadline - time.monotonic()))
+                    viewer_budget = max(60.0, min(260.0, deadline - time.monotonic()))
                     resolved = self._open_video_viewer(src, timeout=viewer_budget)
                     if resolved:
                         found = dict(att)
