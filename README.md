@@ -142,12 +142,22 @@ cd super-muse-skill
 
 ## 如何使用
 
-### 第 1 步：登录 1 个或多个 Muse 账号
+### 第 1 步：登录 1 个或多个 Muse 账号（直接在 Agent 里说话即可）
 
-首次使用时，只需运行 `profile login`（或直接让你的 Agent 帮你执行）：
+无需手动敲命令，直接在 **Codex / Antigravity / WorkBuddy** 里说一句就行——Agent 会自动为你弹出一个完全独立的 Chrome 窗口，你在窗口里登录 `muse.ai` 进入工作台后，窗口会自动关闭并保存独立登录态：
+
+- **登录第 1 个账号**：
+  > “帮我登录第一个 Muse 账号”
+- **继续加第 2 个、第 3 个账号分摊额度**：
+  > “再帮我登录第二个 Muse 账号”
+- **为某个账号绑定独立代理（可选）**：
+  > “帮我新增一个 Muse 账号，绑定代理 `socks5h://user:pass@1.2.3.4:1080`”
+
+<details>
+<summary>如果你习惯在终端手动执行，也可以展开查看对应命令</summary>
 
 ```bash
-# 登录第 1 个账号（自动弹出独立 Chrome 窗口，登录后自动关闭并保存）
+# 登录第 1 个账号（不传名称会自动依次命名为 default / acc2 / acc3...）
 python3 ~/.agents/skills/muse-media/scripts/muse_media.py profile login main
 
 # 登录第 2 个账号（完全独立的新窗口，自动加入多号轮换池）
@@ -160,6 +170,8 @@ python3 ~/.agents/skills/muse-media/scripts/muse_media.py profile login acc3 \
 
 > 无桌面 Linux 服务器场景可使用兜底命令无头导入 Cookie：  
 > `python3 ~/.agents/skills/muse-media/scripts/muse_media.py profile import-cookie main --cookie "hatch_sess=...; __Host-hatch_one_tap=..."`
+
+</details>
 
 ### 第 2 步：在智能体里用自然语言直接使用
 

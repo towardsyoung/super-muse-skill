@@ -28,17 +28,16 @@ python3 scripts/muse_media.py doctor
 ```
 
 - 检查 `browser_path` 与 `profiles_summary`。
-- 若 `profiles_summary.total == 0` 或无健康账号，**引导用户执行登录**（会弹出一个独立的 Chrome 窗口，用户在里面登录 muse.ai 后窗口会自动关闭并保存状态）：
+- 若 `profiles_summary.total == 0`、无健康账号，或用户直接要求「登录第一个 / 新增一个 / 再登录一个 Muse 账号」时，**由 Agent 直接执行 `profile login` 命令**（不要只把命令发给用户手动敲）。命令会自动弹出一个独立的可见 Chrome 窗口，随后提示用户在弹出的窗口里完成 muse.ai 登录即可——登录进入工作台后窗口会自动关闭并保存状态（不传名称时会自动按 `default`、`acc2`、`acc3`... 顺序命名；默认等待 300 秒，建议放宽命令等待时间或后台等待完成）：
 
 ```bash
-python3 scripts/muse_media.py profile login main
-```
+# 登录第 1 个账号（可省略名称自动命名，或指定 main / acc2 等）
+python3 scripts/muse_media.py profile login
 
-- 若用户有多个 Muse 账号想分摊 24 小时视频额度，继续新增独立 Profile（每个 Profile 拥有完全隔离的 `chrome-data/`、独立锁与可选独立代理）：
-
-```bash
+# 继续新增更多物理隔离账号分摊 24 小时视频额度
 python3 scripts/muse_media.py profile login acc2
-# 或为某个账号绑定独立代理（支持 http:// / socks5:// / socks5h:// 含账密，代理失效绝不回退直连）：
+
+# 为某个账号绑定独立代理（支持 http:// / socks5:// / socks5h:// 含账密，代理失效绝不回退直连）
 python3 scripts/muse_media.py profile login acc3 --proxy http://user:pass@1.2.3.4:8080
 ```
 
@@ -137,8 +136,8 @@ python3 scripts/muse_media.py profile remove acc2           # 删除账号并清
 | `error_code` | 含义 | Agent 推荐动作 |
 | :--- | :--- | :--- |
 | `BROWSER_NOT_FOUND` | 未检测到 Chrome/Edge/Chromium | 提示用户安装浏览器或传入 `--browser <路径>` |
-| `NOT_LOGGED_IN` | 所有可用 Profile 均未登录或失效 | 引导并执行 `profile login <name>` 弹窗登录，登录完立即重试 |
-| `QUOTA_EXHAUSTED` | 全部健康 Profile 均已触发 24h 视频上限并冷却 | 告知用户最早解禁时间（见 `details.earliest_cooldown_until`），建议用 `profile login accN` 新增账号或稍后再试（生图仍可正常使用） |
+| `NOT_LOGGED_IN` | 所有可用 Profile 均未登录或失效 | 直接执行 `profile login [name]` 弹出 Chrome 窗口让用户登录，登录完立即重试 |
+| `QUOTA_EXHAUSTED` | 全部健康 Profile 均已触发 24h 视频上限并冷却 | 告知用户最早解禁时间（见 `details.earliest_cooldown_until`），询问是否直接执行 `profile login` 新增账号或稍后再试（生图仍可正常使用） |
 | `CONTENT_REFUSED` | 模型因内容安全或规则拒答（**不会浪费其他账号额度**） | 读取 `error` 中的模型原话，向用户说明或润色提示词后重试 |
 | `REGION_UNSUPPORTED` | 当前出口地区不支持该能力 | 建议为 Profile 绑定支持地区的独立代理（`profile set-proxy`） |
 | `PROXY_ERROR` | 绑定了独立代理但连接/认证失败（未回退直连） | 提醒用户核对代理地址和账密 |
