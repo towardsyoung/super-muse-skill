@@ -1,0 +1,145 @@
+---
+name: muse-media
+description: >
+  通过本机零依赖多 Profile 浏览器驱动调用 muse.ai，生成图片（Muse Image 2：文生图/图生图/多图融合）
+  与视频（Muse Video 2：文生视频/图生视频/视频编辑/视频续拍）。支持多个独立隔离的浏览器 Profile
+  自动轮换、24h 视频额度冷却隔离、独立代理绑定及后台异步任务。
+  当用户要求用 Muse 生成或编辑图片/视频、管理 Muse 多账号 Profile、查询 Muse 额度时使用。
+---
+
+# Muse Multi-Profile Media Skill
+
+零外部依赖（仅需本机 Python 3.9+ 与 Chrome/Edge/Chromium）的 Muse 媒体生成工具，内置**物理级多账号隔离**与**自动轮换故障转移**。
+
+- **脚本路径**：优先使用当前 Skill 目录下的 `scripts/muse_media.py`（默认安装路径：`~/.agents/skills/muse-media/scripts/muse_media.py`）。
+- **参数与提示词指南**：需要多素材引用（`@Image1` / `@Video1` / `@Audio1`）、画幅或视频 `edit` / `extend` 写法时，查阅 `references/prompting-and-params.md`。
+- **输出约定**：所有进度日志走 `stderr`，`stdout` 严格输出单条 JSON（含 `ok`、`path`、`profile` 或 `error_code`）。
+
+> **沙箱权限说明**：本工具需启动本机 Chrome 并访问 `https://muse.ai`。在 Codex / 受限沙箱环境中首次执行时，请申请放行本机进程与网络权限。
+
+---
+
+## 标准执行流程
+
+### 第 1 步：环境与账号自检（首次或异常时）
+
+```bash
+python3 scripts/muse_media.py doctor
+```
+
+- 检查 `browser_path` 与 `profiles_summary`。
+- 若 `profiles_summary.total == 0` 或无健康账号，**引导用户执行登录**（会弹出一个独立的 Chrome 窗口，用户在里面登录 muse.ai 后窗口会自动关闭并保存状态）：
+
+```bash
+python3 scripts/muse_media.py profile login main
+```
+
+- 若用户有多个 Muse 账号想分摊 24 小时视频额度，继续新增独立 Profile（每个 Profile 拥有完全隔离的 `chrome-data/`、独立锁与可选独立代理）：
+
+```bash
+python3 scripts/muse_media.py profile login acc2
+# 或为某个账号绑定独立代理（支持 http:// / socks5:// / socks5h:// 含账密，代理失效绝不回退直连）：
+python3 scripts/muse_media.py profile login acc3 --proxy http://user:pass@1.2.3.4:8080
+```
+
+- 无桌面 Linux SSH 环境兜底（无头写入 Cookie 到指定 Profile）：
+
+```bash
+python3 scripts/muse_media.py profile import-cookie main --cookie "hatch_sess=...; __Host-hatch_one_tap=..."
+```
+
+---
+
+### 第 2 步：生图（Muse Image 2）
+
+不传 `--profile` 时自动在所有健康 Profile 中均摊轮换（视频冷却不会阻塞生图）：
+
+```bash
+# 文生图
+python3 scripts/muse_media.py image \
+  --prompt "清晨落地窗边的手冲咖啡，柔和逆光，中画幅胶片质感" \
+  --ratio 3:4 \
+  --output ./out/coffee.png
+
+# 图生图 / 多图融合（--ref 可重复传入最多 10 个本地文件或 URL）
+python3 scripts/muse_media.py image \
+  --prompt "让 @Image1 中的人物穿上 @Image2 的红色大衣，背景改为雪夜东京街头" \
+  --ref ./person.png \
+  --ref ./coat.png \
+  --ratio 9:16 \
+  --output ./out/edited.png
+```
+
+- 默认对参考图编辑注入去水印指令；若需保留原图中的文字/排版，加 `--no-clean`。
+- 提示词很长或含特殊引号时，改用 `--prompt-file ./prompt.txt`。
+
+---
+
+### 第 3 步：生视频（Muse Video 2）
+
+支持 6 种画幅（`21:9` / `16:9` / `4:3` / `1:1` / `3:4` / `9:16`）、`4–30` 秒时长，以及图片/视频/音频多模态参考：
+
+```bash
+# 同步图生视频（适合执行超时 >= 5 分钟的环境）
+python3 scripts/muse_media.py video \
+  --prompt "镜头缓慢推进，雨滴顺着玻璃滑落，人物回头微笑，电影感" \
+  --ref ./out/coffee.png \
+  --ratio 9:16 \
+  --duration 8 \
+  --output ./out/clip.mp4
+
+# 视频编辑（自动将参考视频置顶，强制就地编辑而非续拍）
+python3 scripts/muse_media.py video \
+  --prompt "把画面改为赛博朋克蓝紫霓虹夜景，保持运镜与动作不变" \
+  --ref ./out/clip.mp4 \
+  --mode edit \
+  --duration 8 \
+  --output ./out/clip-cyber.mp4
+
+# 视频续拍（无缝衔接 @Video1 最后一帧）
+python3 scripts/muse_media.py video \
+  --prompt "人物推开玻璃门走入雨夜街道，镜头跟拍背影" \
+  --ref ./out/clip.mp4 \
+  --mode extend \
+  --duration 8 \
+  --output ./out/clip-next.mp4
+```
+
+#### 防工具超时：后台异步模式（推荐用于长视频）
+
+视频生成通常耗时 1–4 分钟。若当前 Agent 工具调用有较短超时限制，添加 `--async` 立即拿回 `job_id`，再按需轮询：
+
+```bash
+python3 scripts/muse_media.py video --prompt "..." --duration 12 --output ./out.mp4 --async
+python3 scripts/muse_media.py job status <job_id>
+python3 scripts/muse_media.py job wait <job_id> --timeout 600
+```
+
+---
+
+### 第 4 步：多账号巡检与维护
+
+```bash
+python3 scripts/muse_media.py profile list                  # 查看各账号状态、24h 视频数、冷却倒计时
+python3 scripts/muse_media.py profile check --all           # 无头巡检并触发 48h 续租 / 90 天 One-Tap 自愈 + VM 唤醒
+python3 scripts/muse_media.py profile quota main            # 查询指定账号剩余额度
+python3 scripts/muse_media.py profile set-proxy acc2 none   # 修改或清除独立代理
+python3 scripts/muse_media.py profile clear-cooldown main   # 手动解除视频冷却
+python3 scripts/muse_media.py profile remove acc2           # 删除账号并清理独立 Chrome 目录
+```
+
+---
+
+## 错误码与自动恢复策略
+
+当命令返回 `"ok": false` 时，按 `error_code` 采取对应动作：
+
+| `error_code` | 含义 | Agent 推荐动作 |
+| :--- | :--- | :--- |
+| `BROWSER_NOT_FOUND` | 未检测到 Chrome/Edge/Chromium | 提示用户安装浏览器或传入 `--browser <路径>` |
+| `NOT_LOGGED_IN` | 所有可用 Profile 均未登录或失效 | 引导并执行 `profile login <name>` 弹窗登录，登录完立即重试 |
+| `QUOTA_EXHAUSTED` | 全部健康 Profile 均已触发 24h 视频上限并冷却 | 告知用户最早解禁时间（见 `details.earliest_cooldown_until`），建议用 `profile login accN` 新增账号或稍后再试（生图仍可正常使用） |
+| `CONTENT_REFUSED` | 模型因内容安全或规则拒答（**不会浪费其他账号额度**） | 读取 `error` 中的模型原话，向用户说明或润色提示词后重试 |
+| `REGION_UNSUPPORTED` | 当前出口地区不支持该能力 | 建议为 Profile 绑定支持地区的独立代理（`profile set-proxy`） |
+| `PROXY_ERROR` | 绑定了独立代理但连接/认证失败（未回退直连） | 提醒用户核对代理地址和账密 |
+| `SERVICE_BUSY` | Muse 上游临时过载 / 503 | 已自动退避重试后仍过载，稍等 1 分钟再试 |
