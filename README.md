@@ -77,6 +77,37 @@
 
 ![Muse Video 2 图生视频 6 秒运镜四帧连拍](docs/assets/demo-video-strip.jpg)
 
+### 4. 进阶案例：15 秒 9:16 首尾帧闭环《Nobody》卡点舞蹈（含完整带音频视频）
+
+只需上传一张参考图并用自然语言要求「首尾帧锁定 + 15 秒 Nobody 复古卡点舞蹈 + 配乐契合」，Agent 会自动优化分拍提示词并调用 Muse Video 2 一次出片、无缝首尾闭环：
+
+<table>
+  <tr>
+    <td align="center" width="26%">
+      <img src="docs/assets/sample-nobody-ref.jpg" alt="输入参考图（首尾帧锁定）" width="190" /><br/>
+      <sub><b>输入参考图</b><br/>同时锁定为首帧与尾帧</sub>
+    </td>
+    <td width="74%">
+      <p><strong>生成规格</strong>：<code>9:16 (720×1280)</code> · <code>15.0s</code> · <code>24fps H.264</code> + <code>AAC 48kHz 立体声配乐</code></p>
+      <p><strong>完整视频</strong>：<a href="docs/assets/sample-nobody-15s.mp4">🎬 点击查看 / 下载完整 15 秒带音频成品 MP4（2.6 MB）</a></p>
+      <p><strong>一句话调用</strong>：</p>
+      <pre><code>用 muse 生成一段视频，使用参考图作为首帧和尾帧，人物跳一段 nobody 舞蹈，音乐为 nobody 音乐片段，舞蹈动作和音乐卡点契合。比例 9:16，时长 15 秒。</code></pre>
+      <details>
+        <summary>展开查看优化后的 15 秒分拍闭环提示词与 CLI 命令</summary>
+        <pre><code>python3 ~/.agents/skills/muse-media/scripts/muse_media.py video \
+  --ref docs/assets/sample-nobody-ref.jpg \
+  --ratio 9:16 --duration 15 \
+  --output ~/.muse-media/outputs/nobody_dance_15s_9x16.mp4 \
+  --prompt "固定机位竖屏中全景实拍视频，严格锁定参考图 @Image1 同时作为首帧与尾帧；配乐为经典复古摩城流行舞曲《Nobody》128 BPM 副歌片段，每个拍手、单指/双指点指与摆胯动作精准踩点：0-1.5s 从原图站姿微笑拍手起势 → 1.5-5.5s 招牌左右交替点指镜头与摆胯 → 5.5-9.5s 侧身拍手摇摆律动 → 9.5-13.0s 正面高潮重复卡点 → 13.0-15.0s 流畅收势回归与 @Image1 完全一致的正面微笑站姿。"</code></pre>
+      </details>
+    </td>
+  </tr>
+</table>
+
+[![Muse Video 2 15 秒首尾帧闭环 Nobody 卡点舞蹈实拍抽帧](docs/assets/sample-nobody-frames.jpg)](docs/assets/sample-nobody-15s.mp4)
+
+> 点击上方 5 帧实拍图或直达 [docs/assets/sample-nobody-15s.mp4](docs/assets/sample-nobody-15s.mp4) 查看完整 15 秒带音频视频（注意第 `0.0s` 首帧与第 `14.9s` 尾帧完全回归初始站姿，实现无缝闭环循环）。
+
 ---
 
 ## 如何安装
