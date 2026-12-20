@@ -150,6 +150,11 @@ def cmd_doctor(cfg: AppConfig, store: ProfileStore, check_workspace=False) -> Di
 
 def cmd_profile(args: argparse.Namespace, cfg: AppConfig, store: ProfileStore) -> Dict[str, Any]:
     action = args.profile_cmd
+    if cfg.browser_path == 'safari':
+        from lib.safari import profile_command
+        return profile_command(cfg, args)
+    if getattr(args, 'safari_profile', None) is not None:
+        raise ValueError('--safari-profile requires --browser safari')
     if action == "list":
         return {"ok": True, "profiles": store.list_profiles()}
 
@@ -278,8 +283,8 @@ def cmd_media(args: argparse.Namespace, cfg: AppConfig, store: ProfileStore, kin
         payload["clean_watermark"] = not args.no_clean
 
     if cfg.browser_path == "safari":
-        if args.run_async or args.profile:
-            raise ValueError("Safari uses one visible session; omit --async and --profile")
+        if args.run_async:
+            raise ValueError("Safari requires a visible session; omit --async")
         from lib.safari import generate
         return generate(cfg, payload, _log)
 
@@ -340,6 +345,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_login = sub_prof.add_parser("login", parents=[common], help="弹出独立 Chrome 窗口登录账号（登录完自动关闭）")
     p_login.add_argument("name", nargs="?", help="Profile 名称（默认自动分配 default / acc2...）")
+    p_login.add_argument('--safari-profile', help='Safari 浏览器的配置文件名，如 Work（仅限 --browser safari）')
     p_login.add_argument("--proxy", help="为该账号绑定独立代理（http:// 或 socks5[h]://，支持账密）")
     p_login.add_argument("--timeout", type=int, default=300, help="等待登录超时秒数（默认 300）")
 
@@ -429,8 +435,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     store = ProfileStore(cfg)
 
     try:
-        if cfg.browser_path == "safari" and args.command not in ("doctor", "image", "video"):
-            raise ValueError("Safari uses the active Safari account; sign in at https://muse.ai/ in Safari")
+        if cfg.browser_path == "safari" and args.command not in ("doctor", "profile", "image", "video"):
+            raise ValueError("Safari does not support background jobs")
         if args.command == "doctor":
             out = cmd_doctor(cfg, store, args.check_workspace)
         elif args.command == "profile":

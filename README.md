@@ -114,10 +114,10 @@
 
 ### 环境要求
 - **Python 3.9+**（macOS / Linux / Windows 均可，无需安装任何第三方 pip 包）
-- 默认使用 **Google Chrome / Microsoft Edge / Chromium**，macOS 也可显式选择 Safari 单账号模式。
+- 默认使用 **Google Chrome / Microsoft Edge / Chromium**，macOS 也可显式选择 Safari。
 - 本机网络可正常访问 `https://muse.ai`（默认自动继承系统/终端代理，也可按账号单独配置代理）
 
-### macOS：Safari 单账号模式（实验性）
+### macOS：Safari 与配置文件轮换（实验性）
 
 Safari 模式通过系统自带的 `osascript` 和 Apple Events 控制一个新窗口，使用 Safari 当前登录的账号。无需 WebDriver，不导入 Cookie。请先在 Safari 登录 `https://muse.ai/`。此模式需要 macOS 允许终端控制 Safari，并要求 Safari 允许来自 Apple 事件的 JavaScript。后者是浏览器全局权限，请只对可信的本地自动化使用。工具不会自行更改权限。
 
@@ -128,7 +128,27 @@ python3 scripts/muse_media.py image --browser safari --prompt "傍晚的海边" 
 python3 scripts/muse_media.py video --browser safari --ref coast.png --prompt "海浪漫过沙滩" -o coast.mp4
 ```
 
-普通 `doctor` 在空白窗口测试 Apple Events；`--check-workspace` 还会检查 Muse 编辑器就绪状态。两者都不提交生成请求，也不验证账号配额。也可设置 `MUSE_MEDIA_BROWSER=safari`。生成期间不要在专用窗口切换页面或增加标签页。同一状态目录一次只执行一个任务。仅支持同步 `image`、`video` 和 `doctor`；多账号、独立代理、`--profile`、`--async` 和后台任务请使用 Chromium 模式。输出依赖页面内可读取的媒体（最大 256 MiB）；跨域限制或仅提供下载按钮的结果可能无法保存。工具不会扫描 Safari 的下载目录。
+普通 `doctor` 在空白窗口测试 Apple Events；`--check-workspace` 还会检查默认窗口的 Muse 编辑器。两者都不提交生成请求，也不验证账号配额。可设置 `MUSE_MEDIA_BROWSER=safari`。生成期间不要在专用窗口切换页面或增加标签页。同一状态目录一次只执行一个任务。独立代理、`--async` 和后台任务请使用 Chromium 模式。输出依赖页面内可读取的媒体（最大 256 MiB）；跨域限制或仅提供下载按钮的结果可能无法保存。工具不会扫描 Safari 的下载目录。
+
+#### 注册与选择 Safari 配置文件
+
+首次注册前仍使用默认新窗口。多账号请先在 Safari 设置里创建不同的配置文件，每个配置文件只登录一个 Muse 账号。指定 `--safari-profile` 时需要英文的 **File → New [Profile] Window** 菜单、默认起始页和 macOS 辅助功能权限。以下 `Personal` 和 `Work` 是 Safari 配置文件名，`home` 和 `studio` 是本地别名。已有单账号可省略 `--safari-profile` 绑定默认窗口。
+
+```bash
+python3 scripts/muse_media.py --browser safari profile login home --safari-profile Personal
+python3 scripts/muse_media.py --browser safari profile login studio --safari-profile Work
+python3 scripts/muse_media.py --browser safari profile list
+python3 scripts/muse_media.py --browser safari profile check --all
+python3 scripts/muse_media.py --browser safari image --prompt "城市夜景"
+python3 scripts/muse_media.py --browser safari video --profile studio --prompt "镜头缓慢上升"
+python3 scripts/muse_media.py --browser safari profile disable studio
+python3 scripts/muse_media.py --browser safari profile enable studio
+python3 scripts/muse_media.py --browser safari profile remove studio
+```
+
+默认优先选择最久未分配任务的已启用配置文件，图片与视频共享顺序。只有在上传与发送前，窗口或编辑器不可用时才尝试下一个；指定 `--profile` 不切换，提交后失败不会换号重发。全部禁用或删除后会停止，需重新启用或注册。`profile check` 不推进顺序。
+
+`safari-profiles.json` 与 Chromium 状态分离。注册会在 Muse 域的 `localStorage` 写入一个随机标识，仅用来核对浏览器存储隔离，不读取登录凭据。标识不能识别同一配置文件内手动更换的 Muse 账号。清空网站数据、改名或切换账号后请移除别名再注册。移除别名不会删除 Safari 配置文件、网站数据或退出登录。
 
 可选集成测试：`MUSE_TEST_SAFARI=1 python3 -m unittest discover -s tests -v`。测试通过本地页面验证参考图、提示词和图片/视频传输，不消耗 Muse 额度。
 
