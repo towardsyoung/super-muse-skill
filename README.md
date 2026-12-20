@@ -114,8 +114,23 @@
 
 ### 环境要求
 - **Python 3.9+**（macOS / Linux / Windows 均可，无需安装任何第三方 pip 包）
-- 本机已安装 **Google Chrome / Microsoft Edge / Chromium** 任意一款浏览器
+- 默认使用 **Google Chrome / Microsoft Edge / Chromium**，macOS 也可显式选择 Safari 单账号模式。
 - 本机网络可正常访问 `https://muse.ai`（默认自动继承系统/终端代理，也可按账号单独配置代理）
+
+### macOS：Safari 单账号模式（实验性）
+
+Safari 模式通过系统自带的 `osascript` 和 Apple Events 控制一个新窗口，使用 Safari 当前登录的账号。无需 WebDriver，不导入 Cookie。请先在 Safari 登录 `https://muse.ai/`。此模式需要 macOS 允许终端控制 Safari，并要求 Safari 允许来自 Apple 事件的 JavaScript。后者是浏览器全局权限，请只对可信的本地自动化使用。工具不会自行更改权限。
+
+```bash
+python3 scripts/muse_media.py doctor --browser safari
+python3 scripts/muse_media.py doctor --browser safari --check-workspace
+python3 scripts/muse_media.py image --browser safari --prompt "傍晚的海边" -o coast.png
+python3 scripts/muse_media.py video --browser safari --ref coast.png --prompt "海浪漫过沙滩" -o coast.mp4
+```
+
+普通 `doctor` 在空白窗口测试 Apple Events；`--check-workspace` 还会检查 Muse 编辑器就绪状态。两者都不提交生成请求，也不验证账号配额。也可设置 `MUSE_MEDIA_BROWSER=safari`。生成期间不要在专用窗口切换页面或增加标签页。同一状态目录一次只执行一个任务。仅支持同步 `image`、`video` 和 `doctor`；多账号、独立代理、`--profile`、`--async` 和后台任务请使用 Chromium 模式。输出依赖页面内可读取的媒体（最大 256 MiB）；跨域限制或仅提供下载按钮的结果可能无法保存。工具不会扫描 Safari 的下载目录。
+
+可选集成测试：`MUSE_TEST_SAFARI=1 python3 -m unittest discover -s tests -v`。测试通过本地页面验证参考图、提示词和图片/视频传输，不消耗 Muse 额度。
 
 ### 方式一：把 GitHub 链接直接发给你的智能体（最简单）
 
