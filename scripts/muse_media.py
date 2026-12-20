@@ -90,7 +90,8 @@ def _normalize_ref_arg(ref: str) -> str:
 def _build_config(args: argparse.Namespace) -> AppConfig:
     raw_home = getattr(args, "home", None)
     home = os.path.abspath(os.path.expanduser(raw_home)) if raw_home else None
-    browser = detect_browser(getattr(args, "browser", None))
+    requested = getattr(args, "browser", None) or os.environ.get("MUSE_MEDIA_BROWSER")
+    browser = "safari" if requested and requested.strip().lower() == "safari" else detect_browser(requested)
     cfg = AppConfig(browser_path=browser)
     if home:
         cfg.home_dir = home
@@ -100,7 +101,12 @@ def _build_config(args: argparse.Namespace) -> AppConfig:
 
 # ---------------- 子命令实现 ----------------
 
-def cmd_doctor(cfg: AppConfig, store: ProfileStore) -> Dict[str, Any]:
+def cmd_doctor(cfg: AppConfig, store: ProfileStore, check_workspace=False) -> Dict[str, Any]:
+    if cfg.browser_path == "safari":
+        from lib.safari import doctor
+        return doctor(check_workspace, cfg.page_ready_timeout)
+    if check_workspace:
+        raise ValueError("--check-workspace requires --browser safari")
     profiles = store.list_profiles()
     enabled = [p for p in profiles if p["enabled"]]
     healthy = [p for p in enabled if p["auth_ok"] is True]
@@ -144,6 +150,11 @@ def cmd_doctor(cfg: AppConfig, store: ProfileStore) -> Dict[str, Any]:
 
 def cmd_profile(args: argparse.Namespace, cfg: AppConfig, store: ProfileStore) -> Dict[str, Any]:
     action = args.profile_cmd
+    if cfg.browser_path == 'safari':
+        from lib.safari import profile_command
+        return profile_command(cfg, args)
+    if getattr(args, 'safari_profile', None) is not None:
+        raise ValueError('--safari-profile requires --browser safari')
     if action == "list":
         return {"ok": True, "profiles": store.list_profiles()}
 
@@ -271,6 +282,12 @@ def cmd_media(args: argparse.Namespace, cfg: AppConfig, store: ProfileStore, kin
     else:
         payload["clean_watermark"] = not args.no_clean
 
+    if cfg.browser_path == "safari":
+        if args.run_async:
+            raise ValueError("Safari requires a visible session; omit --async")
+        from lib.safari import generate
+        return generate(cfg, payload, _log)
+
     if args.run_async:
         jobs = JobStore(cfg)
         rec = jobs.create_and_spawn(os.path.abspath(__file__), kind=kind, payload=payload)
@@ -307,7 +324,7 @@ def build_parser() -> argparse.ArgumentParser:
     # 使用 SUPPRESS 避免子命令默认值覆盖根命令已设置的全局参数，使 --home/--browser/--pretty 放任意位置均生效
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--home", default=argparse.SUPPRESS, help="状态与 Profile 根目录（默认 ~/.muse-media）")
-    common.add_argument("--browser", default=argparse.SUPPRESS, help="指定 Chrome / Edge / Chromium 可执行文件路径")
+    common.add_argument("--browser", default=argparse.SUPPRESS, help="Chrome / Edge / Chromium 可执行文件路径，或 macOS 上的 safari")
     common.add_argument("--pretty", action="store_true", default=argparse.SUPPRESS, help="缩进格式化 JSON 输出")
 
     p = argparse.ArgumentParser(
@@ -319,7 +336,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
 
     # doctor
-    sub.add_parser("doctor", parents=[common], help="检查本机浏览器、代理与多 Profile 健康状态")
+    doctor = sub.add_parser("doctor", parents=[common], help="检查本机浏览器、代理与多 Profile 健康状态")
+    doctor.add_argument("--check-workspace", action="store_true", help="在 Safari 打开 Muse，检查编辑器，不发送提示词")
 
     # profile
     p_prof = sub.add_parser("profile", parents=[common], help="管理多个物理隔离的 Muse 浏览器 Profile")
@@ -327,6 +345,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_login = sub_prof.add_parser("login", parents=[common], help="弹出独立 Chrome 窗口登录账号（登录完自动关闭）")
     p_login.add_argument("name", nargs="?", help="Profile 名称（默认自动分配 default / acc2...）")
+    p_login.add_argument('--safari-profile', help='Safari 浏览器的配置文件名，如 Work（仅限 --browser safari）')
     p_login.add_argument("--proxy", help="为该账号绑定独立代理（http:// 或 socks5[h]://，支持账密）")
     p_login.add_argument("--timeout", type=int, default=300, help="等待登录超时秒数（默认 300）")
 
@@ -416,8 +435,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     store = ProfileStore(cfg)
 
     try:
+        if cfg.browser_path == "safari" and args.command not in ("doctor", "profile", "image", "video"):
+            raise ValueError("Safari does not support background jobs")
         if args.command == "doctor":
-            out = cmd_doctor(cfg, store)
+            out = cmd_doctor(cfg, store, args.check_workspace)
         elif args.command == "profile":
             out = cmd_profile(args, cfg, store)
         elif args.command == "image":

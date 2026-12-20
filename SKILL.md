@@ -9,7 +9,9 @@ description: >
 
 # Muse Multi-Profile Media Skill
 
-零外部依赖（仅需本机 Python 3.9+ 与 Chrome/Edge/Chromium）的 Muse 媒体生成工具，内置**物理级多账号隔离**与**自动轮换故障转移**。
+零外部依赖（Python 3.9+）。默认 Chrome/Edge/Chromium 支持**物理级多账号隔离**与**自动轮换故障转移**。macOS 可使用 Safari 配置文件轮换。
+
+**Safari 分支**：用户指定 Safari 或 Mac 上仅有 Safari 时，命令均加 `--browser safari`。先用 `profile list` 查看注册情况。已注册时用 `profile check --all`，未注册时用 `doctor --check-workspace` 检查默认窗口。首次绑定示例：`python3 scripts/muse_media.py --browser safari profile login studio --safari-profile Work`。每个 Safari 配置文件只登录一个账号。命名窗口需要英文 File 菜单和辅助功能权限；所有窗口需要允许来自 Apple 事件的 JavaScript 和 macOS 自动化权限，不自行更改。请用户在 Safari 完成登录。`image` 和 `video` 自动轮换已启用配置文件，`--profile studio` 固定别名。只在提交前跳过不可用配置文件，不重发已提交任务。跳过 Chrome 的 Cookie、代理、`--async` 和后台任务步骤。详情见 README。
 
 - **脚本路径**：优先使用当前 Skill 目录下的 `scripts/muse_media.py`（默认安装路径：`~/.agents/skills/muse-media/scripts/muse_media.py`）。
 - **参数与提示词指南**：需要多素材引用（`@Image1` / `@Video1` / `@Audio1`）、画幅或视频 `edit` / `extend` 写法时，查阅 `references/prompting-and-params.md`。
